@@ -51,12 +51,11 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install dependencies and sync Capacitor if applicable
         if: hashFiles('package.json') != ''
         run: |
-          npm ci || npm install
+          npm install
           if [ -f "package.json" ] && grep -q '"build"' package.json; then
             npm run build
           fi
