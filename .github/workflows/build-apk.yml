@@ -60,13 +60,11 @@ jobs:
             fi
           fi
 
-          # Cari folder proyek Android jika sudah ada
           GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -type f | head -n 1 || true)
 
           if [ -z "$GRADLEW_PATH" ]; then
             echo "Tidak ada gradlew. Menyiapkan Capacitor Android wrapper..."
 
-            # Tentukan folder web asset (webDir)
             WEB_DIR="."
             if [ -d "dist" ] && [ -f "dist/index.html" ]; then
               WEB_DIR="dist"
@@ -97,13 +95,7 @@ jobs:
 
             npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
 
-            cat <<EOF > capacitor.config.json
-{
-  "appId": "com.obsidian.roguelike",
-  "appName": "Obsidian Roguelike",
-  "webDir": "${WEB_DIR}"
-}
-EOF
+            printf '{\n  "appId": "com.obsidian.roguelike",\n  "appName": "Obsidian Roguelike",\n  "webDir": "%s"\n}\n' "$WEB_DIR" > capacitor.config.json
 
             if [ ! -d "android" ]; then
               npx cap add android
