@@ -41,18 +41,30 @@ jobs:
             npx cap sync android
           fi
 
-      - name: Build Debug APK
+      - name: Locate Android project and Build Debug APK
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug
-          elif [ -f "./android/gradlew" ]; then
-            chmod +x ./android/gradlew
-            cd android && ./gradlew assembleDebug
+          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -type f | head -n 1)
+
+          if [ -z "$GRADLEW_PATH" ]; then
+            BUILD_GRADLE_DIR=$(find . -maxdepth 4 -name "build.gradle" -o -name "build.gradle.kts" | xargs -r dirname | grep -v "/app$" | head -n 1)
+            if [ -n "$BUILD_GRADLE_DIR" ]; then
+              echo "Folder proyek ditemukan di $BUILD_GRADLE_DIR, menyiapkan Gradle wrapper..."
+              cd "$BUILD_GRADLE_DIR"
+              gradle wrapper --gradle-version 8.7 --warning-mode all || true
+              GRADLEW_PATH="./gradlew"
+            else
+              echo "Error: Tidak ditemukan gradlew maupun build.gradle di repository."
+              ls -la
+              exit 1
+            fi
           else
-            echo "Error: Tidak ditemukan file gradlew di root maupun folder android/."
-            exit 1
+            PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+            echo "Menggunakan gradlew di: $GRADLEW_PATH"
+            cd "$PROJECT_DIR"
           fi
+
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
