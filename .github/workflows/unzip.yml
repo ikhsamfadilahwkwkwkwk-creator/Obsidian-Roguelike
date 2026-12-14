@@ -1,74 +1,57 @@
-name: Unzip obsidian-tower-repo and Build APK
+name: Unzip Existing Zip in Repo
 
 on:
+  workflow_dispatch:
+    inputs:
+      zip_file:
+        description: "Nama file ZIP yang sudah ada di repo"
+        required: true
+        default: "obsidian-tower-repo.zip"
   push:
     branches:
       - main
     paths:
-      - "obsidian-tower-repo.zip"
-  workflow_dispatch:
+      - ".github/workflows/unzip.yml"
 
 permissions:
   contents: write
 
 jobs:
-  unzip-and-build:
+  unzip-existing:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify obsidian-tower-repo.zip exists
+      - name: Check and extract existing ZIP
         run: |
-          if [ ! -f "obsidian-tower-repo.zip" ]; then
-            echo "Error: obsidian-tower-repo.zip tidak ditemukan di root repository."
+          ZIP_NAME="${{ inputs.zip_file || 'obsidian-tower-repo.zip' }}"
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "Error: $ZIP_NAME tidak ditemukan di repository."
             exit 1
           fi
 
-      - name: Unzip obsidian-tower-repo.zip
-        run: |
-          unzip -o "obsidian-tower-repo.zip" -d .
-          rm -f "obsidian-tower-repo.zip"
+          unzip -o "$ZIP_NAME" -d . -x ".github/workflows/*"
+          rm -f "$ZIP_NAME"
 
-      - name: Flatten nested root folder if present
-        run: |
-          # Jika isi ZIP terbungkus satu folder bernama obsidian-tower-repo/, pindahkan isinya ke root
-          if [ -d "obsidian-tower-repo" ] && [ ! -f "gradlew" ] && [ ! -f "package.json" ]; then
+          # Jika hasil ekstrak terbungkus 1 folder bernama sama dengan ZIP (tanpa ekstensi), pindahkan isinya ke root
+          FOLDER_NAME="${ZIP_NAME%.zip}"
+          if [ -d "$FOLDER_NAME" ] && [ ! -f "gradlew" ] && [ ! -f "package.json" ]; then
             shopt -s dotglob
-            mv obsidian-tower-repo/* .
-            rmdir obsidian-tower-repo
+            mv "$FOLDER_NAME"/* .
+            rmdir "$FOLDER_NAME"
           fi
 
-      - name: Commit extracted repository files
+      - name: Commit and push extracted files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --staged --quiet; then
-            echo "Tidak ada file baru untuk di-commit."
+            echo "Tidak ada perubahan file untuk di-commit."
           else
-            git commit -m "Extract obsidian-tower-repo.zip via GitHub Actions"
+            git commit -m "Extract ${{ inputs.zip_file || 'obsidian-tower-repo.zip' }}"
             git push
           fi
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "17"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Build Debug APK
-        run: |
-          chmod +x ./gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: obsidian-tower-debug-apk
-          path: "**/*.apk"
           
