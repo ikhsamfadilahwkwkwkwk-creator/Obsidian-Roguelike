@@ -46,45 +46,81 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Setup Node.js if package.json exists
-        if: hashFiles('package.json') != ''
+      - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: "22"
 
-      - name: Install dependencies and sync Capacitor if applicable
-        if: hashFiles('package.json') != ''
+      - name: Prepare web app and Capacitor Android wrapper if needed
         run: |
-          npm install
-          if [ -f "package.json" ] && grep -q '"build"' package.json; then
-            npm run build
+          if [ -f "package.json" ]; then
+            npm install
+            if grep -q '"build"' package.json; then
+              npm run build
+            fi
           fi
-          if [ -d "android" ] && npx cap --version >/dev/null 2>&1; then
+
+          # Cari folder proyek Android jika sudah ada
+          GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -type f | head -n 1 || true)
+
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "Tidak ada gradlew. Menyiapkan Capacitor Android wrapper..."
+
+            # Tentukan folder web asset (webDir)
+            WEB_DIR="."
+            if [ -d "dist" ] && [ -f "dist/index.html" ]; then
+              WEB_DIR="dist"
+            elif [ -d "build" ] && [ -f "build/index.html" ]; then
+              WEB_DIR="build"
+            elif [ -d "www" ] && [ -f "www/index.html" ]; then
+              WEB_DIR="www"
+            elif [ -d "public" ] && [ -f "public/index.html" ]; then
+              WEB_DIR="public"
+            elif [ -f "index.html" ]; then
+              WEB_DIR="."
+            else
+              HTML_FILE=$(find . -maxdepth 3 -name "index.html" -type f | head -n 1 || true)
+              if [ -n "$HTML_FILE" ]; then
+                WEB_DIR=$(dirname "$HTML_FILE")
+              else
+                echo "Error: Tidak ditemukan index.html maupun proyek Android di repository."
+                ls -la
+                exit 1
+              fi
+            fi
+
+            echo "Menggunakan webDir: $WEB_DIR"
+
+            if [ ! -f "package.json" ]; then
+              npm init -y
+            fi
+
+            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+
+            cat <<EOF > capacitor.config.json
+{
+  "appId": "com.obsidian.roguelike",
+  "appName": "Obsidian Roguelike",
+  "webDir": "${WEB_DIR}"
+}
+EOF
+
+            if [ ! -d "android" ]; then
+              npx cap add android
+            fi
             npx cap sync android
           fi
 
-      - name: Locate Android project and Build Debug APK
+      - name: Build Debug APK
         run: |
           GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -type f | head -n 1)
-
           if [ -z "$GRADLEW_PATH" ]; then
-            BUILD_GRADLE_DIR=$(find . -maxdepth 4 -name "build.gradle" -o -name "build.gradle.kts" | xargs -r dirname | grep -v "/app$" | head -n 1)
-            if [ -n "$BUILD_GRADLE_DIR" ]; then
-              echo "Folder proyek ditemukan di $BUILD_GRADLE_DIR, menyiapkan Gradle wrapper..."
-              cd "$BUILD_GRADLE_DIR"
-              gradle wrapper --gradle-version 8.7 --warning-mode all || true
-              GRADLEW_PATH="./gradlew"
-            else
-              echo "Error: Tidak ditemukan gradlew maupun build.gradle di repository."
-              ls -la
-              exit 1
-            fi
-          else
-            PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-            echo "Menggunakan gradlew di: $GRADLEW_PATH"
-            cd "$PROJECT_DIR"
+            echo "Error: gradlew masih tidak ditemukan setelah setup."
+            exit 1
           fi
 
+          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
+          cd "$PROJECT_DIR"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x ./gradlew
           ./gradlew assembleDebug
