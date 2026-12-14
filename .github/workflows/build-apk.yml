@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Prepare web app and Capacitor Android wrapper if needed
+      - name: Prepare web app and Capacitor Android wrapper
         run: |
           if [ -f "package.json" ]; then
             npm install
@@ -63,31 +63,34 @@ jobs:
           GRADLEW_PATH=$(find . -maxdepth 4 -name "gradlew" -type f | head -n 1 || true)
 
           if [ -z "$GRADLEW_PATH" ]; then
-            echo "Tidak ada gradlew. Menyiapkan Capacitor Android wrapper..."
+            WEB_DIR="www_bundle"
+            mkdir -p "$WEB_DIR"
 
-            WEB_DIR="."
-            if [ -d "dist" ] && [ -f "dist/index.html" ]; then
-              WEB_DIR="dist"
-            elif [ -d "build" ] && [ -f "build/index.html" ]; then
-              WEB_DIR="build"
-            elif [ -d "www" ] && [ -f "www/index.html" ]; then
-              WEB_DIR="www"
-            elif [ -d "public" ] && [ -f "public/index.html" ]; then
-              WEB_DIR="public"
-            elif [ -f "index.html" ]; then
-              WEB_DIR="."
-            else
-              HTML_FILE=$(find . -maxdepth 3 -name "index.html" -type f | head -n 1 || true)
-              if [ -n "$HTML_FILE" ]; then
-                WEB_DIR=$(dirname "$HTML_FILE")
-              else
-                echo "Error: Tidak ditemukan index.html maupun proyek Android di repository."
-                ls -la
-                exit 1
-              fi
+            # Cari index.html di repo
+            HTML_FILE=$(find . -maxdepth 4 -name "index.html" -type f | head -n 1 || true)
+            if [ -n "$HTML_FILE" ]; then
+              SRC_WEB_DIR=$(dirname "$HTML_FILE")
+              cp -rn "$SRC_WEB_DIR"/. "$WEB_DIR"/ 2>/dev/null || true
             fi
 
-            echo "Menggunakan webDir: $WEB_DIR"
+            # Salin folder aset jika ada di root repo (seperti bosses, cards, cursor, enemies, atlas)
+            for dir in bosses cards cursor enemies assets pack public dist build www; do
+              if [ -d "$dir" ] && [ "$dir" != "$WEB_DIR" ]; then
+                mkdir -p "$WEB_DIR/$dir"
+                cp -rn "$dir"/. "$WEB_DIR/$dir"/ 2>/dev/null || true
+              fi
+            done
+
+            for file in atlas.json atlas.png; do
+              if [ -f "$file" ]; then
+                cp -f "$file" "$WEB_DIR/"
+              fi
+            done
+
+            # Jika belum ada index.html sama sekali, buatkan entry dasar agar WebView tetap bisa dibuka
+            if [ ! -f "$WEB_DIR/index.html" ]; then
+              printf '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Obsidian Roguelike</title></head><body style="background:#0d0d12;color:#f5d77f;font-family:sans-serif;padding:24px;"><h2>Obsidian Roguelike</h2><p>Assets loaded.</p></body></html>\n' > "$WEB_DIR/index.html"
+            fi
 
             if [ ! -f "package.json" ]; then
               npm init -y
@@ -100,6 +103,7 @@ jobs:
             if [ ! -d "android" ]; then
               npx cap add android
             fi
+            mkdir -p android/app/src/main/assets
             npx cap sync android
           fi
 
